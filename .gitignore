@@ -1,0 +1,11 @@
+# Generated board output
+board.png
+*.bmp
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Never commit secrets. The API key lives in ~/.config/ns-eink/.env
+.env
