@@ -30,9 +30,21 @@ ROW_H = 46
 ROWS = 4
 FOOTER_Y = 466
 
+# "via" is the corridor marker that separates the direct line from services
+# that reach the same station the long way round via Amsterdam and Schiphol.
 BOARDS = [
-    {"station": "UT", "match": "rotterdam c", "title": "UTRECHT C.  →  ROTTERDAM C."},
-    {"station": "RTD", "match": "utrecht c", "title": "ROTTERDAM C.  →  UTRECHT C."},
+    {
+        "station": "UT",
+        "match": "rotterdam c",
+        "via": "gouda",
+        "title": "UTRECHT C.  →  ROTTERDAM C.",
+    },
+    {
+        "station": "RTD",
+        "match": "utrecht c",
+        "via": "gouda",
+        "title": "ROTTERDAM C.  →  UTRECHT C.",
+    },
 ]
 
 BOLD_FONTS = [
@@ -76,23 +88,47 @@ def parse_dt(value):
     return datetime.fromisoformat(value)
 
 
-def goes_to(departure, needle):
-    """Match on final destination, or on the abbreviated via-list.
+def goes_to(departure, needle, via):
+    """Keep trains that serve the target station over the direct corridor.
 
-    routeStations never contains the terminus, so both checks are required.
+    Four patterns exist in the live data:
+
+      dir=Rotterdam Centraal  route=[Gouda, Alexander]                  direct,  keep
+      dir=Eindhoven Centraal  route=[Gouda, Alexander, Rotterdam C...]  through, keep
+      dir=Dordrecht           route=[Amsterdam Zuid, Schiphol, ...]     detour,  drop
+      dir=Utrecht Centraal    route=[Delft, Den Haag HS, Leiden C...]   detour,  drop
+
+    That last one is why terminating at the target cannot be a free pass: it
+    ends at Utrecht Centraal but travels via Den Haag and Schiphol, taking
+    roughly twice as long, and on the board it looks identical to the fast
+    train. Serving the target is necessary but not sufficient.
+
+    The corridor is what decides it. Every direct service runs via Gouda and
+    every detour avoids it, so a train must both serve the target and list
+    `via`.
     """
-    if departure.get("direction", "").strip().lower().startswith(needle):
-        return True
-    return any(
-        stop.get("mediumName", "").strip().lower().startswith(needle)
+    route = [
+        stop.get("mediumName", "").strip().lower()
         for stop in departure.get("routeStations", [])
-    )
+    ]
+    serves_target = departure.get("direction", "").strip().lower().startswith(
+        needle
+    ) or any(name.startswith(needle) for name in route)
+    return serves_target and any(name.startswith(via) for name in route)
+
+
+def clip(draw, text, fnt, max_width):
+    """Trim text with an ellipsis so it cannot run into the platform column."""
+    if draw.textlength(text, font=fnt) <= max_width:
+        return text
+    while text and draw.textlength(text + "…", font=fnt) > max_width:
+        text = text[:-1]
+    return text + "…"
 
 
 def summarise(departure):
     planned = parse_dt(departure["plannedDateTime"])
     actual = parse_dt(departure.get("actualDateTime") or departure["plannedDateTime"])
-    via = [s.get("mediumName", "") for s in departure.get("routeStations", [])]
     planned_track = departure.get("plannedTrack") or ""
     actual_track = departure.get("actualTrack") or planned_track
     return {
@@ -101,7 +137,7 @@ def summarise(departure):
         "category": departure.get("trainCategory", ""),
         "track": actual_track,
         "track_changed": bool(planned_track and actual_track != planned_track),
-        "via": "via " + ", ".join(via) if via else "",
+        "destination": departure.get("direction", ""),
         "cancelled": departure.get("cancelled", False),
         "on_station": departure.get("departureStatus") == "ON_STATION",
     }
@@ -128,18 +164,26 @@ def draw_half(draw, y0, title, trains, fonts):
 
         draw.text((172, ry + 12), train["category"], font=fonts["cat"], fill=0)
 
-        if train["cancelled"]:
-            note = "RIJDT NIET"
-        elif train["on_station"]:
-            note = (train["via"] + "   • op perron").strip()
-        else:
-            note = train["via"]
-        draw.text((214, ry + 12), note, font=fonts["via"], fill=0)
-
         track = train["track"]
+        tw = draw.textlength(track, font=fonts["track"]) if track else 0
+        tx = WIDTH - 16 - tw
+
+        # Everything between the category and the platform number is available
+        # for the destination, so the two can never overlap.
+        avail = tx - 24 - 214
+        if train["cancelled"]:
+            note = "RIJDT NIET  " + train["destination"]
+        else:
+            note = train["destination"]
+            if train["on_station"]:
+                full = note + "   • op perron"
+                if draw.textlength(full, font=fonts["via"]) <= avail:
+                    note = full
+        draw.text(
+            (214, ry + 12), clip(draw, note, fonts["via"], avail), font=fonts["via"], fill=0
+        )
+
         if track:
-            tw = draw.textlength(track, font=fonts["track"])
-            tx = WIDTH - 16 - tw
             if train["track_changed"]:
                 draw.rectangle([tx - 8, ry + 4, WIDTH - 8, ry + ROW_H - 6], fill=0)
                 draw.text((tx, ry + 6), track, font=fonts["track"], fill=255)
@@ -170,7 +214,11 @@ def main():
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
             print(f"fetch failed for {board['station']}: {exc}", file=sys.stderr)
             departures = []
-        trains = [summarise(d) for d in departures if goes_to(d, board["match"])]
+        trains = [
+            summarise(d)
+            for d in departures
+            if goes_to(d, board["match"], board["via"])
+        ]
         draw_half(draw, index * HALF_H, board["title"], trains, fonts)
 
     draw.rectangle([0, HALF_H - 2, WIDTH, HALF_H], fill=0)

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>ns-eink preview</title>
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: #2b2b2b;
+    color: #bbb;
+    font: 13px/1.5 -apple-system, system-ui, sans-serif;
+  }
+  /* The panel is physically white paper in a frame, so show it as such. */
+  .panel {
+    padding: 12px;
+    background: #d8d5cd;
+    border-radius: 4px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
+  }
+  /* pixelated keeps 1-bit edges honest instead of letting the browser
+     smooth them into greys the real panel cannot show. */
+  img {
+    display: block;
+    width: 800px;
+    height: 480px;
+    image-rendering: pixelated;
+  }
+  footer { display: flex; gap: 18px; }
+  b { color: #eee; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="panel"><img id="board" src="board.png" alt="NS departure board" width="800" height="480"></div>
+  <footer>
+    <span>800 &times; 480, 1-bit</span>
+    <span>image herladen: <b id="stamp">-</b></span>
+    <span>op een 7.5" paneel is dit ca. 16 cm breed</span>
+  </footer>
+<script>
+  const board = document.getElementById('board');
+  const stamp = document.getElementById('stamp');
+
+  function reload() {
+    // Cache-bust, otherwise the browser serves the stale render forever.
+    board.src = 'board.png?t=' + Date.now();
+    stamp.textContent = new Date().toLocaleTimeString('nl-NL', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+  }
+
+  reload();
+  setInterval(reload, 60000);
+</script>
+</body>
+</html>

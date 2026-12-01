@@ -1,0 +1,60 @@
+# ESPHome config for the NS departure board on a Seeed reTerminal E1001.
+#
+# The device fetches the PNG that ns_board.py renders and blits it. No layout
+# logic lives here, which is the point: changing the board never means
+# reflashing the device.
+#
+# SPI pins, display platform, model and control pins below are taken from
+# Seeed's ESPHome cookbook, not from memory:
+#   https://wiki.seeedstudio.com/reterminal_e10xx_with_esphome/
+#
+# Generate the boilerplate (esphome:, esp32:, api:, ota:, logger:) with Seeed's
+# reTerminal E-Series Firmware Hub, which knows the board variant and flash
+# settings, then merge the four blocks below into it.
+
+substitutions:
+  # The Mac Mini on your LAN. Use its IP, not its .local name: mDNS resolution
+  # from ESPHome is unreliable and a failed lookup means a blank screen.
+  board_url: "http://192.168.1.50:8080/board.png"
+  # 300s is the sensible default. See the battery note in README.md before
+  # lowering this: 60s cuts runtime from roughly six weeks to about nine days.
+  refresh_interval: 300s
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+spi:
+  clk_pin: GPIO7
+  mosi_pin: GPIO9
+
+online_image:
+  - id: ns_board
+    url: ${board_url}
+    format: png
+    # BINARY is one bit per pixel, matching what ns_board.py already writes.
+    type: BINARY
+    update_interval: ${refresh_interval}
+    on_download_finished:
+      # Repaint only when a genuinely new image arrived. Combined with
+      # update_interval: never below, this means the panel never does a
+      # pointless refresh, which is what causes visible strobing and ghosting.
+      - component.update: epaper
+
+display:
+  - platform: waveshare_epaper
+    id: epaper
+    # Use 7.50inv2alt instead if the render comes out garbled or offset.
+    model: 7.50inv2
+    cs_pin: GPIO10
+    dc_pin: GPIO11
+    reset_pin:
+      number: GPIO12
+      inverted: false
+    busy_pin:
+      number: GPIO13
+      inverted: true
+    rotation: 0
+    update_interval: never
+    lambda: |-
+      it.image(0, 0, id(ns_board));
