@@ -46,7 +46,13 @@ PAGE = """<!doctype html>
 <title>Vertrektijden</title>
 <style>
   /* An e-ink panel is light grey with dark grey ink, never pure white on black. */
-  :root {{ --paper: #d9d7cf; --ink: #1e1e1c; }}
+  :root {{
+    --paper: #e6dfc7;
+    --ink: #1e1e1c;
+    /* Paper, not grain: an even sheet with faint horizontal fibres only
+       (tiled SVG noise, low frequency across, high frequency down). */
+    --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.7' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.24  0 0 0 0 0.14  0.12 0 0 0 -0.03'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }}
   * {{ box-sizing: border-box; }}
   body {{
     margin: 0;
@@ -54,7 +60,7 @@ PAGE = """<!doctype html>
     padding: 2vh 3vw;
     display: flex;
     flex-direction: column;
-    background: var(--paper);
+    background: var(--fibre), var(--paper);
     color: var(--ink);
     font-family: Arial, Helvetica, sans-serif;
     overflow: hidden;
@@ -77,6 +83,14 @@ PAGE = """<!doctype html>
   .delay {{ font-size: 4.2vh; font-weight: bold; }}
   .cat, .dest, .empty {{ font-size: 3.6vh; }}
   .dest {{ overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }}
+  /* NS remark on its own line under the destination, cut off with an ellipsis. */
+  .note {{
+    display: block;
+    font-size: 2.4vh;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }}
   .track {{ font-size: 5.6vh; font-weight: bold; padding: 0 1vw; }}
   /* Same emphasis as the e-ink panel: inverted block, no colour. */
   .track.changed {{ background: var(--ink); color: var(--paper); }}
@@ -132,11 +146,15 @@ PAGE = """<!doctype html>
 
 
 def select(departures, board):
-    return [
-        nb.summarise(departure)
-        for departure in departures
-        if any(nb.goes_to(departure, board["match"], via) for via in board["vias"])
-    ]
+    trains = []
+    for departure in departures:
+        if any(nb.goes_to(departure, board["match"], via) for via in board["vias"]):
+            train = nb.summarise(departure)
+            # NS remarks about this train: a shorter train, a cancellation reason,
+            # a faster alternative. Kept here so the e-ink summary stays unchanged.
+            train["notes"] = [m["message"] for m in departure.get("messages") or []]
+            trains.append(train)
+    return trains
 
 
 def collect(key, fetch=nb.fetch):
@@ -171,12 +189,15 @@ def render_row(train):
     row_class = "row cancelled" if train["cancelled"] else "row"
     track_class = "track changed" if train["track_changed"] else "track"
     delay = f"+{train['delay']}" if train["delay"] else ""
+    note = ""
+    if train["notes"]:
+        note = f'<small class="note">{escape(" · ".join(train["notes"]))}</small>'
     return (
         f'<div class="{row_class}">'
         f'<span class="time">{escape(train["time"])}</span>'
         f'<span class="delay">{delay}</span>'
         f'<span class="cat">{escape(train["category"])}</span>'
-        f'<span class="dest">{escape(destination)}</span>'
+        f'<span class="dest">{escape(destination)}{note}</span>'
         f'<span class="{track_class}">{escape(train["track"])}</span>'
         "</div>"
     )

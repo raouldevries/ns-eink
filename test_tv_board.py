@@ -142,6 +142,33 @@ def test_page_marks_platform_change():
     assert 'class="track changed">12<' in html
 
 
+def test_page_shows_ns_messages_under_the_destination():
+    # Both styles as NS sends them, captured 2026-12-01.
+    crowded = dict(
+        UTRECHT_DIRECT,
+        messages=[
+            {"message": "Kortere trein, extra druk en mogelijk vol", "style": "WARNING"},
+            {"message": "16:35 IC Utrecht C. spoor 14 eerder in Utrecht C.", "style": "INFO"},
+        ],
+    )
+    html = page(tv.select([crowded], UTRECHT_BOARD))
+    assert (
+        '<small class="note">Kortere trein, extra druk en mogelijk vol'
+        " · 16:35 IC Utrecht C. spoor 14 eerder in Utrecht C.</small>"
+    ) in html
+
+
+def test_page_has_no_note_for_a_train_without_messages():
+    assert 'class="note"' not in page(tv.select([UTRECHT_DIRECT], UTRECHT_BOARD))
+
+
+def test_page_escapes_ns_messages():
+    odd = dict(UTRECHT_DIRECT, messages=[{"message": "<i>vol</i>", "style": "WARNING"}])
+    html = page(tv.select([odd], UTRECHT_BOARD))
+    assert "<i>vol</i>" not in html
+    assert "&lt;i&gt;vol&lt;/i&gt;" in html
+
+
 def test_page_says_so_when_no_trains_match():
     assert "geen directe treinen gevonden" in page()
 

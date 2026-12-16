@@ -38,6 +38,9 @@ loading, fetch and corridor filter from `ns_board.py`, so Pillow must be install
 
 Both blocks read the same Rotterdam Centraal response, so one page load is one request.
 
+Remarks that NS attaches to a train (`messages[]`, for example "Kortere trein, extra druk")
+are shown in small type under the destination. They come with the same response.
+
 To make a Chromecast open the page itself, use [catt](https://github.com/skorokithakis/catt)
 (`uv tool install catt`, tested with v0.13.3 on a Chromecast Ultra):
 
